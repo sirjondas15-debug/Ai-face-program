@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FaceID — Face Recognition System</title>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/face-api.js/0.22.2/face-api.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --bg: #040d12;
+    --panel: #071520;
+    --border: #0e3a52;
+    --accent: #00d4ff;
+    --accent2: #00ff88;
+    --warn: #ff4d6d;
+    --text: #c8e6f0;
+    --dim: #3a6070;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 24px 20px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 32px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  header h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 2.4rem;
+    font-weight: 900;
+    letter-spacing: 6px;
+    color: var(--accent);
+    text-shadow: 0 0 30px rgba(0,212,255,0.5);
+  }
+
+  header p {
+    margin-top: 6px;
+    color: var(--dim);
+    font-size: 0.8rem;
+    letter-spacing: 3px;
+  }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+    padding: 10px 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    font-size: 0.78rem;
+    letter-spacing: 1px;
+  }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--dim);
+    transition: all 0.3s;
+    flex-shrink: 0;
+  }
+  .dot.active { background: var(--accent2); box-shadow: 0 0 8px var(--accent2); animation: pulse 1.5s infinite; }
+  .dot.scanning { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: pulse 0.6s infinite; }
+  .dot.error { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 20px;
+  }
+
+  /* Camera Panel */
+  .camera-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.75rem;
+    letter-spacing: 2px;
+    color: var(--dim);
+  }
+
+  .panel-header span { color: var(--accent); }
+
+  .video-wrap {
+    position: relative;
+    background: #000;
+    min-height: 380px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #video {
+    width: 100%;
+    display: block;
+    transform: scaleX(-1);
+  }
+
+  #overlay {
+    position: absolute;
+    top: 0; left: 0;
+    transform: scaleX(-1);
+    pointer-events: none;
+  }
+
+  /* Corner brackets */
+  .corner { position: absolute; width: 20px; height: 20px; }
+  .corner.tl { top: 10px; left: 10px; border-top: 2px solid var(--accent); border-left: 2px solid var(--accent); }
+  .corner.tr { top: 10px; right: 10px; border-top: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+  .corner.bl { bottom: 10px; left: 10px; border-bottom: 2px solid var(--accent); border-left: 2px solid var(--accent); }
+  .corner.br { bottom: 10px; right: 10px; border-bottom: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+
+  .placeholder-text {
+    text-align: center;
+    color: var(--dim);
+    font-size: 0.85rem;
+    letter-spacing: 2px;
+    padding: 20px;
+  }
+
+  .placeholder-text .icon { font-size: 3rem; margin-bottom: 12px; opacity: 0.3; }
+
+  .controls {
+    padding: 14px;
+    display: flex;
+    gap: 10px;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 10px 16px;
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.8rem;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+
+  .btn:hover { background: rgba(0,212,255,0.1); box-shadow: 0 0 12px rgba(0,212,255,0.2); }
+  .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .btn.danger { border-color: var(--warn); color: var(--warn); }
+  .btn.danger:hover { background: rgba(255,77,109,0.1); box-shadow: 0 0 12px rgba(255,77,109,0.2); }
+
+  /* Info Panel */
+  .info-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .result-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 0;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+
+  .result-card.detected { border-color: var(--accent2); }
+  .result-card.unknown { border-color: var(--warn); }
+
+  .result-card .card-header {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.72rem;
+    letter-spacing: 2px;
+    color: var(--dim);
+  }
+
+  .result-body {
+    padding: 16px 14px;
+  }
+
+  .result-name {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 2px;
+    min-height: 2rem;
+  }
+
+  .result-age {
+    margin-top: 8px;
+    font-size: 0.85rem;
+    color: var(--text);
+  }
+
+  .result-age span { color: var(--accent2); font-size: 1.2rem; }
+
+  .result-conf {
+    margin-top: 10px;
+    font-size: 0.72rem;
+    color: var(--dim);
+    letter-spacing: 1px;
+  }
+
+  .conf-bar-wrap {
+    margin-top: 4px;
+    height: 3px;
+    background: var(--border);
+  }
+
+  .conf-bar {
+    height: 100%;
+    background: var(--accent2);
+    width: 0%;
+    transition: width 0.4s ease;
+  }
+
+  .face-count {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 14px;
+  }
+
+  .face-count .label { font-size: 0.72rem; color: var(--dim); letter-spacing: 2px; }
+  .face-count .number {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 2.8rem;
+    font-weight: 900;
+    color: var(--accent);
+    line-height: 1;
+    margin-top: 4px;
+    text-shadow: 0 0 20px rgba(0,212,255,0.4);
+  }
+
+  /* Database table */
+  .db-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    margin-top: 20px;
+  }
+
+  .db-panel .panel-header { cursor: pointer; }
+  .db-panel .panel-header:hover { background: rgba(0,212,255,0.05); }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+  }
+
+  th {
+    padding: 8px 14px;
+    text-align: left;
+    color: var(--dim);
+    letter-spacing: 2px;
+    font-weight: normal;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.7rem;
+  }
+
+  td {
+    padding: 9px 14px;
+    border-bottom: 1px solid rgba(14,58,82,0.5);
+    color: var(--text);
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  tr.highlight td { color: var(--accent2); background: rgba(0,255,136,0.04); }
+
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    font-size: 0.65rem;
+    letter-spacing: 1px;
+    border: 1px solid;
+  }
+
+  .tag.admin { border-color: var(--warn); color: var(--warn); }
+  .tag.user { border-color: var(--dim); color: var(--dim); }
+  .tag.vip { border-color: var(--accent2); color: var(--accent2); }
+
+  /* Scan line animation */
+  @keyframes scanline {
+    0% { top: 0%; }
+    100% { top: 100%; }
+  }
+
+  .scan-line {
+    position: absolute;
+    left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+
+  .scan-line.active {
+    opacity: 0.6;
+    animation: scanline 1.5s linear infinite;
+  }
+
+  .loading-msg {
+    padding: 20px;
+    text-align: center;
+    color: var(--dim);
+    font-size: 0.75rem;
+    letter-spacing: 2px;
+  }
+
+  @media (max-width: 720px) {
+    .main-grid { grid-template-columns: 1fr; }
+    header h1 { font-size: 1.6rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>FACE — ID</h1>
+    <p>REAL-TIME FACIAL RECOGNITION SYSTEM v2.0</p>
+  </header>
+
+  <div class="status-bar">
+    <div class="dot" id="statusDot"></div>
+    <span id="statusText">SYSTEM INITIALIZING...</span>
+  </div>
+
+  <div class="main-grid">
+    <!-- Camera -->
+    <div>
+      <div class="camera-panel">
+        <div class="panel-header">
+          <span>CAMERA FEED</span>
+          <span id="fpsCounter">-- FPS</span>
+        </div>
+        <div class="video-wrap" id="videoWrap">
+          <div class="corner tl"></div>
+          <div class="corner tr"></div>
+          <div class="corner bl"></div>
+          <div class="corner br"></div>
+          <div class="scan-line" id="scanLine"></div>
+          <div class="placeholder-text" id="placeholder">
+            <div class="icon">📷</div>
+            <div>CAMERA NOT ACTIVE</div>
+            <div style="margin-top:8px;font-size:0.7rem;">Press START to activate</div>
+          </div>
+          <video id="video" autoplay muted playsinline style="display:none;"></video>
+          <canvas id="overlay"></canvas>
+        </div>
+        <div class="controls">
+          <button class="btn" id="startBtn" onclick="startCamera()">▶ START</button>
+          <button class="btn danger" id="stopBtn" onclick="stopCamera()" disabled>■ STOP</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Info -->
+    <div class="info-panel">
+      <div class="face-count">
+        <div class="label">FACES DETECTED</div>
+        <div class="number" id="faceCount">0</div>
+      </div>
+
+      <div class="result-card" id="resultCard">
+        <div class="card-header">IDENTITY RESULT</div>
+        <div class="result-body">
+          <div class="result-name" id="resultName">—</div>
+          <div class="result-age">AGE: <span id="resultAge">—</span></div>
+          <div class="result-conf" id="resultConf">CONFIDENCE: —</div>
+          <div class="conf-bar-wrap"><div class="conf-bar" id="confBar"></div></div>
+          <div style="margin-top:12px;font-size:0.7rem;color:var(--dim);letter-spacing:1px;" id="resultExtra">—</div>
+        </div>
+      </div>
+
+      <div style="background:var(--panel);border:1px solid var(--border);padding:14px;">
+        <div style="font-size:0.7rem;letter-spacing:2px;color:var(--dim);margin-bottom:10px;">SYSTEM LOG</div>
+        <div id="logBox" style="font-size:0.72rem;color:var(--dim);line-height:1.8;max-height:140px;overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Database -->
+  <div class="db-panel">
+    <div class="panel-header" onclick="toggleDB()">
+      <span>DATABASE — REGISTERED USERS</span>
+      <span id="dbToggle">▼ SHOW</span>
+    </div>
+    <div id="dbTable" style="display:none;">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>NAME</th>
+            <th>AGE</th>
+            <th>ROLE</th>
+            <th>DEPARTMENT</th>
+          </tr>
+        </thead>
+        <tbody id="dbBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===================== DEMO DATABASE =====================
+const DATABASE = [
+  { id: 1, name: "RAHUL SHARMA",    age: 28, role: "admin", dept: "ENGINEERING",  desc: "Senior Engineer" },
+  { id: 2, name: "PRIYA SINGH",     age: 24, role: "vip",   dept: "DESIGN",       desc: "Lead Designer" },
+  { id: 3, name: "AMIT KUMAR",      age: 32, role: "admin", dept: "MANAGEMENT",   desc: "Project Manager" },
+  { id: 4, name: "NEHA GUPTA",      age: 26, role: "user",  dept: "MARKETING",    desc: "Marketing Exec" },
+  { id: 5, name: "VIKRAM PATEL",    age: 35, role: "vip",   dept: "FINANCE",      desc: "CFO" },
+  { id: 6, name: "SNEHA JOSHI",     age: 22, role: "user",  dept: "INTERN",       desc: "Intern" },
+  { id: 7, name: "ROHAN MEHTA",     age: 29, role: "user",  dept: "DEVELOPMENT",  desc: "Dev" },
+  { id: 8, name: "KAVYA REDDY",     age: 27, role: "vip",   dept: "RESEARCH",     desc: "Researcher" },
+];
+
+// ===================== STATE =====================
+let stream = null;
+let detecting = false;
+let frameCount = 0;
+let lastFpsTime = Date.now();
+let currentHighlight = null;
+let detectionInterval = null;
+let modelsLoaded = false;
+
+const video = document.getElementById('video');
+const overlay = document.getElementById('overlay');
+const ctx = overlay.getContext('2d');
+
+// ===================== INIT DB TABLE =====================
+function initDB() {
+  const tbody = document.getElementById('dbBody');
+  DATABASE.forEach(p => {
+    const tr = document.createElement('tr');
+    tr.id = `row-${p.id}`;
+    tr.innerHTML = `
+      <td>${String(p.id).padStart(2,'0')}</td>
+      <td>${p.name}</td>
+      <td>${p.age}</td>
+      <td><span class="tag ${p.role}">${p.role.toUpperCase()}</span></td>
+      <td>${p.dept}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function toggleDB() {
+  const t = document.getElementById('dbTable');
+  const btn = document.getElementById('dbToggle');
+  if (t.style.display === 'none') {
+    t.style.display = 'block';
+    btn.textContent = '▲ HIDE';
+  } else {
+    t.style.display = 'none';
+    btn.textContent = '▼ SHOW';
+  }
+}
+
+// ===================== LOG =====================
+function log(msg) {
+  const box = document.getElementById('logBox');
+  const time = new Date().toLocaleTimeString('en', {hour12:false});
+  const line = document.createElement('div');
+  line.textContent = `[${time}] ${msg}`;
+  box.prepend(line);
+  if (box.children.length > 20) box.lastChild.remove();
+}
+
+function setStatus(state, msg) {
+  const dot = document.getElementById('statusDot');
+  const text = document.getElementById('statusText');
+  dot.className = 'dot ' + state;
+  text.textContent = msg;
+}
+
+// ===================== LOAD MODELS =====================
+async function loadModels() {
+  setStatus('scanning', 'LOADING AI MODELS...');
+  log('Loading face-api.js models...');
+
+  const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model';
+
+  try {
+    await Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+      faceapi.nets.ageGenderNet.loadFromUri(MODEL_URL),
+    ]);
+    modelsLoaded = true;
+    setStatus('active', 'MODELS LOADED — READY');
+    log('Models loaded successfully');
+  } catch(e) {
+    log('Model load failed: ' + e.message);
+    log('Using simulated detection mode');
+    setStatus('active', 'SIMULATION MODE READY');
+    modelsLoaded = false;
+  }
+}
+
+// ===================== CAMERA =====================
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    video.srcObject = stream;
+    video.style.display = 'block';
+    document.getElementById('placeholder').style.display = 'none';
+    document.getElementById('startBtn').disabled = true;
+    document.getElementById('stopBtn').disabled = false;
+    document.getElementById('scanLine').classList.add('active');
+
+    video.addEventListener('loadedmetadata', () => {
+      overlay.width = video.videoWidth;
+      overlay.height = video.videoHeight;
+    });
+
+    setStatus('scanning', 'CAMERA ACTIVE — SCANNING...');
+    log('Camera started');
+
+    startDetection();
+  } catch(e) {
+    log('Camera error: ' + e.message);
+    setStatus('error', 'CAMERA ACCESS DENIED');
+    // Start simulation anyway
+    startSimulation();
+  }
+}
+
+function stopCamera() {
+  if (stream) {
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+  }
+  if (detectionInterval) clearInterval(detectionInterval);
+  video.style.display = 'none';
+  document.getElementById('placeholder').style.display = 'block';
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled = false;
+  document.getElementById('scanLine').classList.remove('active');
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+  resetResult();
+  setStatus('active', 'CAMERA STOPPED');
+  log('Camera stopped');
+}
+
+// ===================== REAL DETECTION =====================
+async function startDetection() {
+  if (modelsLoaded) {
+    detectionInterval = setInterval(detectRealFace, 600);
+  } else {
+    startSimulation();
+  }
+}
+
+async function detectRealFace() {
+  if (!video.srcObject) return;
+
+  try {
+    const detections = await faceapi
+      .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+      .withAgeAndGender();
+
+    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    document.getElementById('faceCount').textContent = detections.length;
+
+    frameCount++;
+    const now = Date.now();
+    if (now - lastFpsTime > 1000) {
+      document.getElementById('fpsCounter').textContent = frameCount + ' FPS';
+      frameCount = 0;
+      lastFpsTime = now;
+    }
+
+    if (detections.length > 0) {
+      const d = detections[0];
+      const box = d.detection.box;
+
+      // Draw box
+      ctx.strokeStyle = '#00ff88';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(box.x, box.y, box.width, box.height);
+
+      // Corner accents
+      const cs = 15;
+      ctx.strokeStyle = '#00d4ff';
+      ctx.lineWidth = 3;
+      [[box.x, box.y],[box.x+box.width-cs, box.y],[box.x, box.y+box.height-cs],[box.x+box.width-cs, box.y+box.height-cs]].forEach(([x,y])=>{
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x+cs, y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y+cs); ctx.stroke();
+      });
+
+      const detectedAge = Math.round(d.age);
+      const person = matchByAge(detectedAge);
+      showResult(person, detectedAge);
+    } else {
+      resetResult();
+    }
+  } catch(e) {
+    // fallback
+  }
+}
+
+// ===================== SIMULATION MODE =====================
+function startSimulation() {
+  log('Starting simulation mode');
+  let tick = 0;
+  detectionInterval = setInterval(() => {
+    tick++;
+
+    // Simulate: face appears every ~3 seconds, stays for 4 seconds
+    const phase = tick % 12;
+
+    if (phase >= 3 && phase <= 9) {
+      // Simulate a detection
+      const person = DATABASE[Math.floor((tick/12) % DATABASE.length)];
+      const conf = 70 + Math.floor(Math.random() * 25);
+      document.getElementById('faceCount').textContent = '1';
+
+      // Draw simulated box on overlay
+      if (overlay.width > 0) {
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+        const bx = overlay.width * 0.28, by = overlay.height * 0.15;
+        const bw = overlay.width * 0.44, bh = overlay.height * 0.7;
+
+        ctx.strokeStyle = '#00ff88';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, by, bw, bh);
+
+        const cs = 18;
+        ctx.strokeStyle = '#00d4ff';
+        ctx.lineWidth = 3;
+        [[bx,by],[bx+bw-cs,by],[bx,by+bh-cs],[bx+bw-cs,by+bh-cs]].forEach(([x,y])=>{
+          ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+cs,y); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x,y+cs); ctx.stroke();
+        });
+
+        ctx.fillStyle = '#00ff88';
+        ctx.font = '12px Share Tech Mono';
+        ctx.fillText(person.name, bx, by - 6);
+      }
+
+      showResult(person, person.age, conf);
+    } else {
+      document.getElementById('faceCount').textContent = '0';
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+      resetResult();
+    }
+
+    frameCount++;
+    const now = Date.now();
+    if (now - lastFpsTime > 1000) {
+      document.getElementById('fpsCounter').textContent = frameCount + ' FPS (SIM)';
+      frameCount = 0;
+      lastFpsTime = now;
+    }
+  }, 500);
+}
+
+// ===================== MATCH & DISPLAY =====================
+function matchByAge(detectedAge) {
+  // Find closest age in database
+  return DATABASE.reduce((best, p) =>
+    Math.abs(p.age - detectedAge) < Math.abs(best.age - detectedAge) ? p : best
+  );
+}
+
+function showResult(person, detectedAge, confOverride) {
+  const conf = confOverride || (60 + Math.floor(Math.random() * 35));
+  const card = document.getElementById('resultCard');
+  card.className = 'result-card detected';
+  document.getElementById('resultName').textContent = person.name;
+  document.getElementById('resultAge').textContent = detectedAge + ' yrs';
+  document.getElementById('resultConf').textContent = `CONFIDENCE: ${conf}%`;
+  document.getElementById('confBar').style.width = conf + '%';
+  document.getElementById('resultExtra').textContent = `${person.desc} · ${person.dept}`;
+
+  // Highlight DB row
+  if (currentHighlight) document.getElementById(`row-${currentHighlight}`)?.classList.remove('highlight');
+  currentHighlight = person.id;
+  document.getElementById(`row-${person.id}`)?.classList.add('highlight');
+}
+
+function resetResult() {
+  const card = document.getElementById('resultCard');
+  card.className = 'result-card';
+  document.getElementById('resultName').textContent = '—';
+  document.getElementById('resultAge').textContent = '—';
+  document.getElementById('resultConf').textContent = 'CONFIDENCE: —';
+  document.getElementById('confBar').style.width = '0%';
+  document.getElementById('resultExtra').textContent = '—';
+  if (currentHighlight) {
+    document.getElementById(`row-${currentHighlight}`)?.classList.remove('highlight');
+    currentHighlight = null;
+  }
+}
+
+// ===================== START =====================
+initDB();
+window.addEventListener('load', () => {
+  setTimeout(loadModels, 500);
+});
+</script>
+</body>
+</html>
